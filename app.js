@@ -492,9 +492,12 @@ function login() {
   const pass = v("pass");
   const mobile = v("mobile");
 
+  // ==========================================
+  // بخش ۱: ورود ادمین
+  // ==========================================
   if (id === ADMIN.id && pass === ADMIN.pass && mobile === ADMIN.mobile) {
     const adminEmail = "admin@employee-app.com";
-    const adminPass = "Admin@123456";
+    const adminPass = "19831983"; // ← رمز جدید که توی Firebase ساختی
     
     auth.signInWithEmailAndPassword(adminEmail, adminPass)
       .then(() => {
@@ -502,26 +505,35 @@ function login() {
         localStorage.setItem("lastWidgetUser", JSON.stringify({ id: ADMIN.id, name: "Admin" }));
         showLoadingScreen();
       })
-      .catch(() => {
-        auth.createUserWithEmailAndPassword(adminEmail, adminPass)
-          .then(() => {
-            currentUser = { type: "admin" };
-            localStorage.setItem("lastWidgetUser", JSON.stringify({ id: ADMIN.id, name: "Admin" }));
-            showLoadingScreen();
-          })
-          .catch(err => showModal("Login Error", err.message, "error"));
+      .catch((error) => {
+        showModal("Admin Login Error", "خطا در ورود ادمین: " + error.message, "error");
       });
     return;
   }
 
-  const email = id + "@employee-app.com";
+  // ==========================================
+  // بخش ۲: ورود کارمندان
+  // ==========================================
+  let email = id;
+  if (!id.includes('@')) {
+    email = id + "@employee-app.com";
+  }
   
   auth.signInWithEmailAndPassword(email, pass)
     .then(() => {
+      if (id.includes('@')) {
+        currentUser = {
+          type: "employee",
+          emp: { id: id, name: id.split('@')[0], phone: mobile }
+        };
+        localStorage.setItem("lastWidgetUser", JSON.stringify({ id: id, name: id.split('@')[0] }));
+        showOTP();
+        return;
+      }
+
       db.ref("employees/" + id).once("value").then((snap) => {
         const data = snap.val();
         
-        // چک قفل لاگین
         if (data && data.loginLocked) {
           auth.signOut();
           showModal("Login", "Your account has been locked by admin!", "locked");
@@ -540,13 +552,12 @@ function login() {
         };
         localStorage.setItem("lastWidgetUser", JSON.stringify({ id: id, name: data?.name || id }));
         
-        // IP Logger فقط برای کارمند
         if (id !== ADMIN.id) {
           logEmployeeIP(id);
         }
         
         showOTP();
-      }).catch(() => {
+      }).catch((err) => {
         currentUser = {
           type: "employee",
           emp: { id: id, name: id, phone: mobile }
@@ -563,7 +574,7 @@ function login() {
     .catch((error) => {
       if (error.code === 'auth/user-not-found') {
         showModal("Login", "User not found", "error");
-      } else if (error.code === 'auth/wrong-password') {
+      } else if (error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
         showModal("Login", "Wrong password", "error");
       } else {
         showModal("Login Error", error.message, "error");
