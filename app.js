@@ -33,9 +33,7 @@ let otpCode = "";
 let chats = JSON.parse(localStorage.getItem("chats") || "{}");
 
 const ADMIN = {
-  id: "dani",
-  pass: "19831983",
-  mobile: "123456789"
+  id: "dani"
 };
 
 let pageStack = [];
@@ -492,14 +490,10 @@ function login() {
   const pass = v("pass");
   const mobile = v("mobile");
 
-  // ==========================================
-  // بخش ۱: ورود ادمین
-  // ==========================================
-  if (id === ADMIN.id && pass === ADMIN.pass && mobile === ADMIN.mobile) {
+  // بخش ۱: ورود ادمین (امن - بدون رمز هاردکد)
+  if (id === ADMIN.id) {
     const adminEmail = "admin@employee-app.com";
-    const adminPass = "19831983"; // ← رمز جدید که توی Firebase ساختی
-    
-    auth.signInWithEmailAndPassword(adminEmail, adminPass)
+    auth.signInWithEmailAndPassword(adminEmail, pass)
       .then(() => {
         currentUser = { type: "admin" };
         localStorage.setItem("lastWidgetUser", JSON.stringify({ id: ADMIN.id, name: "Admin" }));
@@ -511,21 +505,16 @@ function login() {
     return;
   }
 
-  // ==========================================
   // بخش ۲: ورود کارمندان
-  // ==========================================
   let email = id;
   if (!id.includes('@')) {
     email = id + "@employee-app.com";
   }
-  
+
   auth.signInWithEmailAndPassword(email, pass)
     .then(() => {
       if (id.includes('@')) {
-        currentUser = {
-          type: "employee",
-          emp: { id: id, name: id.split('@')[0], phone: mobile }
-        };
+        currentUser = { type: "employee", emp: { id: id, name: id.split('@')[0], phone: mobile } };
         localStorage.setItem("lastWidgetUser", JSON.stringify({ id: id, name: id.split('@')[0] }));
         showOTP();
         return;
@@ -533,55 +522,25 @@ function login() {
 
       db.ref("employees/" + id).once("value").then((snap) => {
         const data = snap.val();
-        
-        if (data && data.loginLocked) {
-          auth.signOut();
-          showModal("Login", "Your account has been locked by admin!", "locked");
-          return;
-        }
-        
-        if (data && data.phone && data.phone !== mobile) {
-          auth.signOut();
-          showModal("Login", "Phone number is wrong", "error");
-          return;
-        }
-        
-        currentUser = {
-          type: data?.type || "employee",
-          emp: data || { id: id, name: id, phone: mobile }
-        };
+        if (data && data.loginLocked) { auth.signOut(); showModal("Login", "Your account has been locked by admin!", "locked"); return; }
+        if (data && data.phone && data.phone !== mobile) { auth.signOut(); showModal("Login", "Phone number is wrong", "error"); return; }
+        currentUser = { type: data?.type || "employee", emp: data || { id: id, name: id, phone: mobile } };
         localStorage.setItem("lastWidgetUser", JSON.stringify({ id: id, name: data?.name || id }));
-        
-        if (id !== ADMIN.id) {
-          logEmployeeIP(id);
-        }
-        
+        if (id !== ADMIN.id) { logEmployeeIP(id); }
         showOTP();
       }).catch((err) => {
-        currentUser = {
-          type: "employee",
-          emp: { id: id, name: id, phone: mobile }
-        };
+        currentUser = { type: "employee", emp: { id: id, name: id, phone: mobile } };
         localStorage.setItem("lastWidgetUser", JSON.stringify({ id: id, name: id }));
-        
-        if (id !== ADMIN.id) {
-          logEmployeeIP(id);
-        }
-        
+        if (id !== ADMIN.id) { logEmployeeIP(id); }
         showOTP();
       });
     })
     .catch((error) => {
-      if (error.code === 'auth/user-not-found') {
-        showModal("Login", "User not found", "error");
-      } else if (error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
-        showModal("Login", "Wrong password", "error");
-      } else {
-        showModal("Login Error", error.message, "error");
-      }
+      if (error.code === 'auth/user-not-found') { showModal("Login", "User not found", "error"); }
+      else if (error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') { showModal("Login", "Wrong password", "error"); }
+      else { showModal("Login Error", error.message, "error"); }
     });
 }
-
 let otpTimer;
 let otpSeconds;
 function showOTP() {
